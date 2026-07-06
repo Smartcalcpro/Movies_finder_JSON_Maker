@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Movie Search JSON Maker Pro</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #f1f5f9; padding: 20px; }
+        .container { max-width: 600px; margin: auto; background: white; padding: 25px; border-radius: 15px; box-shadow: 0 10px 15px rgba(0,0,0,0.1); }
+        h2 { text-align: center; color: #4f46e5; margin-top: 2px;   margin-bottom: 10px;}
+        input { width: 100%; padding: 10px; margin: 8px 0; border: 1px solid #ddd; border-radius: 6px; box-sizing: border-box; }
+        .btn-group { display: flex; gap: 10px; margin-top: 10px; }
+        button { flex: 1; padding: 10px; border: none; border-radius: 6px; cursor: pointer; color: white; font-weight: bold; }
+        .btn-add { background: #4f46e5; } .btn-reset { background: #64748b; }
+        .data-box { margin-top: 20px; max-height: 250px; overflow-y: auto; border: 1px solid #e2e8f0; padding: 10px; border-radius: 8px; }
+        .item { display: flex; align-items: center; justify-content: space-between; padding: 8px; border-bottom: 1px solid #eee; font-size: 0.9rem; }
+        .actions button { padding: 4px 8px; font-size: 0.8rem; margin-left: 5px; }
+        .btn-edit { background: #f59e0b; } .btn-del { background: #ef4444; }
+        .divider {
+    border: 0;
+    height: 1px;
+    /* একদম সিম্পল এবং হালকা গ্রে কালার */
+    background: #94a3b8; 
+    margin: 5px auto 5px auto;
+    width: 100%;
+}
+        .footer-tools { margin-top: 20px; display: flex; gap: 5px; }
+        .meta { font-size: 0.8rem; color: #666; text-align: center; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2>Movie Search JSON Maker</h2>
+    <hr class="divider">
+    <input type="number" id="site_id" placeholder="ID (Auto-generated)">
+    <input type="text" id="site_name" placeholder="Site Name">
+    <input type="text" id="site_link" placeholder="Site Link (e.g., https://site.com/?s=)">
+    
+    <div class="btn-group">
+        <button id="addBtn" class="btn-add" onclick="saveData()">Add Site</button>
+        <button class="btn-reset" onclick="resetForm()">Reset</button>
+    </div>
+
+    <div class="data-box" id="dataList"></div>
+
+    <div class="footer-tools">
+        <button style="background: #10b981;" onclick="exportJSON()">Export</button>
+        <button style="background: #8b5cf6;" onclick="importJSON()">Import</button>
+        <button style="background: #ef4444;" onclick="deleteAll()">Delete All</button>
+    </div>
+    <div class="meta" id="metaInfo">Version: 1.0.0 | Updated: 06-Jul-2026</div>
+</div>
+
+<script>
+    let appData = JSON.parse(localStorage.getItem('movieAppData')) || {
+        metadata: { version: "1.0.0", updated_at: "06-Jul-2026" },
+        sites: []
+    };
+    
+        
+            function showToast(message) {
+        let toast = document.createElement("div");
+        toast.innerText = message;
+        toast.style.cssText = `
+            position: fixed; 
+            top: 15px; 
+            left: 50%; 
+            transform: translateX(-50%); 
+            background: #10b981; 
+            color: white; 
+            padding: 10px 20px;       /* একটু চওড়া প্যাডিং */
+            border-radius: 25px;      /* আরও রাউন্ডেড */
+            z-index: 1000; 
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2); 
+            font-size: 0.9rem;        /* ফন্ট সাইজ সামান্য বড় */
+            font-weight: 600;
+            
+            /* এক লাইনে রাখার জন্য এবং লিমিট সেট করার জন্য */
+            white-space: nowrap; 
+            overflow: hidden; 
+            text-overflow: ellipsis;  /* লম্বা টেক্সট হলে ... দেখাবে */
+            max-width: 92%;           /* আগের চেয়ে একটু বেশি জায়গা নেবে */
+            min-width: 150px;         /* খুব বেশি ছোট দেখাবে না */
+            text-align: center;
+        `;
+        document.body.appendChild(toast);
+        // সময় ২.৫ সেকেন্ড থেকে ৩ সেকেন্ডে বাড়িয়ে দিলাম যাতে লম্বা মেসেজ পড়ার সময় পাওয়া যায়
+        setTimeout(() => toast.remove(), 3000);
+    }
+
+    function render() {
+        const list = document.getElementById('dataList');
+        list.innerHTML = '';
+        appData.sites.sort((a, b) => a.id - b.id);
+        
+        appData.sites.forEach((s) => {
+            list.innerHTML += `<div class="item">
+                <span><strong>${s.id}</strong> - ${s.site_name}</span>
+                <div class="actions">
+                    <button class="btn-edit" onclick="editData(${s.id})">Edit</button>
+                    <button class="btn-del" onclick="deleteData(${s.id})">Delete</button>
+                </div>
+            </div>`;
+        });
+        document.getElementById('metaInfo').innerText = `Version: ${appData.metadata.version} | Updated: ${appData.metadata.updated_at}`;
+        localStorage.setItem('movieAppData', JSON.stringify(appData));
+    }
+
+    function saveData() {
+        const name = document.getElementById('site_name').value;
+        const link = document.getElementById('site_link').value;
+        const id = document.getElementById('site_id').value;
+
+        if(!name || !link) return alert("সব ফিল্ড পূরণ করুন!");
+
+        if(id === "") { 
+            const newId = appData.sites.length > 0 ? Math.max(...appData.sites.map(s => s.id)) + 1 : 1;
+            appData.sites.push({ id: newId, site_name: name, site_link: link });
+            showToast("Added Successfully");
+        } else { 
+            const idx = appData.sites.findIndex(s => s.id == id);
+            if (idx !== -1) {
+                appData.sites[idx] = { id: parseInt(id), site_name: name, site_link: link };
+                showToast("Updated Successfully");
+            }
+            document.getElementById('addBtn').innerText = "Add Site";
+        }
+        resetForm();
+        render();
+    }
+
+    function editData(id) {
+        const site = appData.sites.find(s => s.id == id);
+        document.getElementById('site_id').value = site.id;
+        document.getElementById('site_name').value = site.site_name;
+        document.getElementById('site_link').value = site.site_link;
+        document.getElementById('addBtn').innerText = "Update Site";
+    }
+
+
+        function deleteData(id) {
+        if (confirm("আপনি কি সত্যিই এই সাইটটি মুছে ফেলতে চান?")) {
+            appData.sites = appData.sites.filter(s => s.id != id);
+            showToast("Deleted Successfully");
+            render();
+        }
+    }
+
+    function deleteAll() {
+        if (confirm("সতর্কতা: সব ডাটা মুছে ফেলতে চান? এটি আর ফিরিয়ে আনা যাবে না।")) {
+            appData.sites = [];
+            showToast("All data deleted");
+            render();
+        }
+    }
+
+
+    function resetForm() {
+        document.getElementById('site_id').value = '';
+        document.getElementById('site_name').value = '';
+        document.getElementById('site_link').value = '';
+        document.getElementById('addBtn').innerText = "Add Site";
+    }
+
+    function getFormattedDate() {
+        const date = new Date();
+        const d = String(date.getDate()).padStart(2, '0');
+        // মাসের নামের জন্য অ্যার
+        const m = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][date.getMonth()];
+        const y = date.getFullYear();
+        // ফরম্যাট: 07-Jul-2026
+        return `${d}-${m}-${y}`;
+    }
+
+        function exportJSON() {
+        // ১. ভার্সন আপডেট (+0.0.1)
+        let v = appData.metadata.version.split('.').map(Number);
+        v[2] += 1;
+        appData.metadata.version = v.join('.');
+        
+        // ২. আপডেট তারিখ (07-Jul-2026 ফরম্যাটে)
+        appData.metadata.updated_at = getFormattedDate();
+
+        // ৩. JSON ডাটা তৈরি
+        const dataStr = JSON.stringify(appData, null, 2);
+        const blob = new Blob([dataStr], {type: "application/json"});
+        const url = URL.createObjectURL(blob);
+        
+        // ৪. ফাইলের নামের জন্য সময় সংগ্রহ
+        const now = new Date();
+        const d = String(now.getDate()).padStart(2, '0');
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const y = now.getFullYear();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        const ss = String(now.getSeconds()).padStart(2, '0');
+        
+        // ৫. ডাউনলোড ট্রিগার
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `movieslist_${d}.${m}.${y}_${hh}.${mm}.${ss}.json`;
+        a.click();
+        
+        // ৬. ইউজারকে জানানো ও UI আপডেট
+        showToast("Exported Successfully");
+        render();
+    }
+
+
+        function importJSON() {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = '.json'; // শুধুমাত্র JSON ফাইল সিলেক্ট করার জন্য
+        
+        input.onchange = e => {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = e => {
+                try {
+                    // JSON পার্স করার চেষ্টা করা হচ্ছে
+                    const importedData = JSON.parse(e.target.result);
+                    
+                    // বেসিক ভ্যালিডেশন: ডাটাতে 'sites' কি আছে কি না দেখা
+                    if (importedData && importedData.sites) {
+                        appData = importedData;
+                        render();
+                        showToast("File Imported Successfully");
+                    } else {
+                        throw new Error("Invalid JSON structure");
+                    }
+                } catch (error) {
+                    alert("ভুল ফাইল ফরম্যাট! দয়া করে একটি সঠিক 'movieslist.json' ফাইল আপলোড করুন।");
+                }
+            };
+            reader.readAsText(file);
+        };
+        input.click();
+    }
+
+    render();
+</script>
+</body>
+</html>
