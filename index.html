@@ -33,7 +33,8 @@
 <div class="container">
     <h2>Movie Search JSON Maker</h2>
     <hr class="divider">
-    <input type="number" id="site_id" placeholder="ID (Auto-generated)">
+    <small style="color: #666; font-size: 12px;">ID (Auto-generated)</small>
+    <input type="number" id="site_id" placeholder="ID (Auto-generated)" readonly required min="1" step="1">
     <input type="text" id="site_name" placeholder="Site Name">
     <input type="text" id="site_link" placeholder="Site Link (e.g., https://site.com/?s=)">
     
@@ -107,37 +108,82 @@
         localStorage.setItem('movieAppData', JSON.stringify(appData));
     }
 
+
+
     function saveData() {
-        const name = document.getElementById('site_name').value;
-        const link = document.getElementById('site_link').value;
-        const id = document.getElementById('site_id').value;
+    const idInput = document.getElementById('site_id');
+    const name = document.getElementById('site_name').value.trim();
+    const link = document.getElementById('site_link').value.trim();
+    const id = parseInt(idInput.value);
 
-        if(!name || !link) return alert("সব ফিল্ড পূরণ করুন!");
-
-        if(id === "") { 
-            const newId = appData.sites.length > 0 ? Math.max(...appData.sites.map(s => s.id)) + 1 : 1;
-            appData.sites.push({ id: newId, site_name: name, site_link: link });
-            showToast("Added Successfully");
-        } else { 
-            const idx = appData.sites.findIndex(s => s.id == id);
-            if (idx !== -1) {
-                appData.sites[idx] = { id: parseInt(id), site_name: name, site_link: link };
-                showToast("Updated Successfully");
-            }
-            document.getElementById('addBtn').innerText = "Add Site";
-        }
-        resetForm();
-        render();
+    // ১. ভ্যালিডেশন: ইনপুট ফাঁকা কি না বা আইডি পজিটিভ নাম্বার কি না চেক
+    if (!name || !link) {
+        return alert("সাইটের নাম এবং লিংক অবশ্যই পূরণ করুন!");
+    }
+    
+    if (isNaN(id) || id <= 0) {
+        return alert("একটি সঠিক পজিটিভ নাম্বার আইডি দিন!");
     }
 
-    function editData(id) {
-        const site = appData.sites.find(s => s.id == id);
-        document.getElementById('site_id').value = site.id;
-        document.getElementById('site_name').value = site.site_name;
-        document.getElementById('site_link').value = site.site_link;
-        document.getElementById('addBtn').innerText = "Update Site";
+    const addBtn = document.getElementById('addBtn');
+    const originalId = addBtn.dataset.originalId ? parseInt(addBtn.dataset.originalId) : null;
+
+    // ২. ডুপ্লিকেট চেক: যদি আইডি অন্য কোনো সাইটে অলরেডি থাকে
+    const isDuplicate = appData.sites.some(s => s.id === id && s.id !== originalId);
+    if (isDuplicate) {
+        alert("সতর্কতা: এই আইডিটি ইতিমধ্যে অন্য একটি সাইটে ব্যবহৃত হয়েছে! অন্য আইডি দিন।");
+        return;
     }
 
+    // ৩. আপডেট বা নতুন সেভ করার লজিক
+    if (originalId !== null) {
+        // এডিট মোড
+        const idx = appData.sites.findIndex(s => s.id === originalId);
+        appData.sites[idx] = { id: id, site_name: name, site_link: link };
+        showToast("Updated Successfully");
+    } else {
+        // নতুন সাইট অ্যাড মোড
+        appData.sites.push({ id: id, site_name: name, site_link: link });
+        showToast("Added Successfully");
+    }
+    
+    resetForm();
+    render();
+}
+
+function editData(id) {
+    const site = appData.sites.find(s => s.id == id);
+    if (!site) return;
+
+    const idInput = document.getElementById('site_id');
+    const addBtn = document.getElementById('addBtn');
+    
+    // এডিট মোডে আইডি বক্স আনলক করা যাতে পজিশন বদলানো যায়
+    idInput.removeAttribute('readonly'); 
+    idInput.value = site.id;
+    
+    document.getElementById('site_name').value = site.site_name;
+    document.getElementById('site_link').value = site.site_link;
+    
+    addBtn.innerText = "Update Site";
+    addBtn.dataset.originalId = id; // অরিজিনাল আইডি ধরে রাখা
+    idInput.focus();
+}
+
+
+function resetForm() {
+    const idInput = document.getElementById('site_id');
+    idInput.value = appData.sites.length > 0 ? Math.max(...appData.sites.map(s => s.id)) + 1 : 1;
+    idInput.setAttribute('readonly', true); // আবার রিড-অনলি করে দেওয়া
+    
+    document.getElementById('site_name').value = '';
+    document.getElementById('site_link').value = '';
+    document.getElementById('addBtn').innerText = "Add Site";
+    delete document.getElementById('addBtn').dataset.originalId;
+}
+// স্ক্রিপ্টের শুরুতে একবার কল করুন যাতে পেজ লোড হলেই আইডি বসে যায়
+resetForm();
+   
 
         function deleteData(id) {
         if (confirm("আপনি কি সত্যিই এই সাইটটি মুছে ফেলতে চান?")) {
@@ -156,13 +202,6 @@
     }
 
 
-    function resetForm() {
-        document.getElementById('site_id').value = '';
-        document.getElementById('site_name').value = '';
-        document.getElementById('site_link').value = '';
-        document.getElementById('addBtn').innerText = "Add Site";
-    }
-
     function getFormattedDate() {
         const date = new Date();
         const d = String(date.getDate()).padStart(2, '0');
@@ -173,39 +212,53 @@
         return `${d}-${m}-${y}`;
     }
 
-        function exportJSON() {
-        // ১. ভার্সন আপডেট (+0.0.1)
-        let v = appData.metadata.version.split('.').map(Number);
-        v[2] += 1;
-        appData.metadata.version = v.join('.');
-        
-        // ২. আপডেট তারিখ (07-Jul-2026 ফরম্যাটে)
-        appData.metadata.updated_at = getFormattedDate();
 
-        // ৩. JSON ডাটা তৈরি
-        const dataStr = JSON.stringify(appData, null, 2);
-        const blob = new Blob([dataStr], {type: "application/json"});
-        const url = URL.createObjectURL(blob);
-        
-        // ৪. ফাইলের নামের জন্য সময় সংগ্রহ
-        const now = new Date();
-        const d = String(now.getDate()).padStart(2, '0');
-        const m = String(now.getMonth() + 1).padStart(2, '0');
-        const y = now.getFullYear();
-        const hh = String(now.getHours()).padStart(2, '0');
-        const mm = String(now.getMinutes()).padStart(2, '0');
-        const ss = String(now.getSeconds()).padStart(2, '0');
-        
-        // ৫. ডাউনলোড ট্রিগার
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = `movieslist_${d}.${m}.${y}_${hh}.${mm}.${ss}.json`;
-        a.click();
-        
-        // ৬. ইউজারকে জানানো ও UI আপডেট
-        showToast("Exported Successfully");
-        render();
+   function exportJSON() {
+    // ক. ভার্সন আপডেট লজিক (1.0.0 থেকে অসীম পর্যন্ত)
+    let v = appData.metadata.version.split('.').map(Number);
+    v[2] += 1;
+    if (v[2] >= 100) {
+        v[2] = 0;
+        v[1] += 1;
     }
+    if (v[1] >= 100) {
+        v[1] = 0;
+        v[0] += 1;
+    }
+    appData.metadata.version = v.join('.');
+    
+    // খ. আপডেট তারিখ সেট করা
+    appData.metadata.updated_at = getFormattedDate();
+
+    // গ. এক্সপোর্টের আগে আইডি অনুযায়ী ছোট থেকে বড় সাজানো
+    appData.sites.sort((a, b) => a.id - b.id);
+
+    // ঘ. JSON ডাটা তৈরি
+    const dataStr = JSON.stringify(appData, null, 2);
+    const blob = new Blob([dataStr], {type: "application/json"});
+    const url = URL.createObjectURL(blob);
+    
+    // ঙ. ফাইলের নাম তৈরি (movieslist_dd.mm.yyyy_hh.mm.ss.json)
+    const now = new Date();
+    const d = String(now.getDate()).padStart(2, '0');
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const y = now.getFullYear();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    const ss = String(now.getSeconds()).padStart(2, '0');
+    
+    const fileName = `movieslist_${d}.${m}.${y}_${hh}.${mm}.${ss}.json`;
+    
+    // চ. ডাউনলোড ট্রিগার
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    
+    // ছ. UI আপডেট ও ফিডব্যাক
+    showToast("Exported Successfully");
+    render();
+}
 
 
         function importJSON() {
